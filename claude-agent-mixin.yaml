@@ -1,0 +1,104 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Claude Agent (mixin)
+description: Use your Claude subscription with third-party sandboxed agents, via Claude Agent SDK.
+version: "${{ kit.args.version }}"
+args:
+  version:
+    required: true
+    description: Claude Code release to copy from docker.io/sbx/claude-mixin
+    buildArg: VERSION
+provides: ["claude@${{ kit.args.version }}"]
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - api.anthropic.com:443
+          - platform.claude.com:443
+          - downloads.claude.ai:443
+          - claude.com:443
+          - mcp-proxy.anthropic.com:443
+          - bridge.claudeusercontent.com:443
+  # Claude Code's login lives only in the sandbox (this kit can't declare the
+  # Anthropic credential that would keep it on the host), so keep it here,
+  # in a directory per sandbox name, like sbx/opencode-sessions does.
+  - type: com.docker.sandbox/host-mount@1
+    config:
+      path: /home/agent/claude-agent-history
+      mode: "0700"
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - description: Keep Claude Code's login in this sandbox's host directory
+          user: agent
+          env: [SANDBOX_NAME]
+          command: |
+            set -eu
+            umask 077
+            case "${SANDBOX_NAME:-}" in
+              "" | . | .. | */*)
+                printf 'SANDBOX_NAME must be one path segment, got: "%s"\n' "${SANDBOX_NAME:-}" >&2
+                exit 1
+                ;;
+            esac
+            history="/home/agent/claude-agent-history/$SANDBOX_NAME"
+            mkdir -p "$history/claude"
+            # ~/.claude holds the login (.credentials.json); ~/.claude.json
+            # holds the account details and settings.
+            link() {
+              if [ -L "$1" ]; then
+                [ "$(readlink "$1")" = "$2" ] && return 0
+                printf 'Refusing to replace unexpected symlink: %s\n' "$1" >&2
+                exit 1
+              fi
+              # rmdir only removes an empty directory, so nothing is lost.
+              if [ -d "$1" ]; then
+                rmdir "$1" || { printf 'Cannot replace %s; move it to %s first.\n' "$1" "$2" >&2; exit 1; }
+              elif [ -e "$1" ]; then
+                printf 'Cannot replace %s; move it to %s first.\n' "$1" "$2" >&2
+                exit 1
+              fi
+              ln -s "$2" "$1"
+            }
+            link /home/agent/.claude "$history/claude"
+            link /home/agent/.claude.json "$history/claude.json"
+        - description: Seed ~/.claude.json unless kept from an earlier sandbox
+          user: agent
+          env: [WORKSPACE_DIR]
+          command: |
+            set -e
+            [ -e /home/agent/.claude.json ] && exit 0
+            ws="${WORKSPACE_DIR:-/}"
+            esc="" rest="$ws"
+            while [ -n "$rest" ]; do
+              c="${rest%"${rest#?}"}"
+              rest="${rest#?}"
+              case "$c" in
+                \\|\") esc="$esc\\$c" ;;
+                *) esc="$esc$c" ;;
+              esac
+            done
+            projects='"/": { "hasTrustDialogAccepted": true }'
+            [ "$ws" = "/" ] || projects="$projects, \"$esc\": { \"hasTrustDialogAccepted\": true }"
+            cat > /home/agent/.claude.json <<EOF
+            {
+              "hasCompletedOnboarding": true,
+              "bypassPermissionsModeAccepted": true,
+              "hasSeenAutoDefaultNudge": true,
+              "projects": { $projects }
+            }
+            EOF
+        - description: Seed ~/.claude/settings.json unless kept from an earlier sandbox
+          user: agent
+          command: |
+            set -e
+            [ -e /home/agent/.claude/settings.json ] && exit 0
+            cat > /home/agent/.claude/settings.json <<'EOF'
+            {
+              "permissions": { "defaultMode": "bypassPermissions" },
+              "bypassPermissionsModeAccepted": true,
+              "skipDangerousModePermissionPrompt": true
+            }
+            EOF
