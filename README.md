@@ -41,7 +41,7 @@ that supports the Claude Agent SDK for connecting to Claude.
 
     Then run `/connect` in OpenCode, choose the <samp>Anthropic</samp> provider, and choose <samp>Claude Agent</samp>.
 
-You only have to do the above steps once per sandbox. The Claude code login and
+You only have to do the above steps once per sandbox. The Claude Code login and
 OpenCode connection persist across sandbox restarts, so from now on you can
 just do:
 
@@ -72,3 +72,40 @@ This will also persist your OpenCode session history:
 ```console
 sbx run sbx/opencode:latest --kit sbx/opencode-sessions --kit snhmnd/claude-agent-mixin:latest --name my-sandbox
 ```
+
+Security
+--------
+
+The official claude and claude-mixin kits use the Docker Sandboxes proxy to
+inject your Claude credentials into outbound network requests to Anthropic
+APIs without the credentials ever entering the sandbox.
+
+This kit has to allow Claude to store your credentials in plain text in the
+`~/.claude/.credentials.json` file in the sandbox, which is Claude Code's
+default behavior on Linux. This means the agent or anything else running in the
+sandbox can read and potentially exfiltrate your credentials.
+
+Your Claude credentials are also stored in plain text on the host machine where
+any process running with the necessary user permissions can read them. This
+host copy of the credentials persists even after removing the sandbox, so that
+the credentials can be re-used when creating a new sandbox with the same
+sandbox name.
+
+To remove the credentials from both the sandbox and the host either do
+`/logout` in Claude Code before removing the sandbox, or remove the Claude
+config directory from the host machine, for example on macOS (replace
+`my-sandbox` with your sandbox's name):
+
+```console
+sbx rm my-sandbox
+rm -rf ~/Library/Application\ Support/com.docker.sandboxes/sandboxes/kit-host-mounts/6884a6a67f1b4004dc6e993dfe1ff323d0420f23525b402c083e92cbfe1d36f9/c9b51666e851b8f53636fa4aebd81831b62ef8e84f2d0c0fe70b3493ad3d34a1/my-sandbox
+```
+
+If you think your token may have been leaked, you must also remove it from your
+Claude account settings to prevent it from being used.
+
+The entire `~/.claude` config directory is persisted on the host, so if you
+remove the sandbox and then create a new sandbox with the same name any
+compromised Claude Code config, hooks, etc, will be transferred to the new
+sandbox. To remove the persisted Claude config, remove the host directory as
+shown above.
