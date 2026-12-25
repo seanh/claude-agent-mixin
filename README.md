@@ -1,7 +1,7 @@
 Docker Sandboxes Claude Agent Mixin
 ===================================
 
-A Docker sandboxes mixin kit that can be used to add Claude Code to a sandbox
+A Docker Sandboxes mixin kit that can be used to add Claude Code to a sandbox
 with another agent (e.g. OpenCode) so the third-party agent can use your
 Claude subscription via Claude's agent SDK.
 
@@ -80,15 +80,15 @@ The official claude and claude-mixin kits use the Docker Sandboxes proxy to
 inject your Claude credentials into outbound network requests to Anthropic
 APIs without the credentials ever entering the sandbox.
 
-This kit has to allow Claude to store your credentials in plain text in the
+_This kit_ has to allow Claude to store your credentials in plain text in the
 `~/.claude/.credentials.json` file in the sandbox, which is Claude Code's
 default behavior on Linux. This means the agent or anything else running in the
 sandbox can read and potentially exfiltrate your credentials.
 
 Your Claude credentials are also stored in plain text on the host machine where
 any process running with the necessary user permissions can read them. This
-host copy of the credentials persists even after removing the sandbox, so that
-the credentials can be re-used when creating a new sandbox with the same
+host copy of the credentials persists even after removing the sandbox so that
+you don't have to `/login` again if you create a new sandbox with the same
 sandbox name.
 
 To remove the credentials from both the sandbox and the host either do
@@ -104,8 +104,8 @@ rm -rf ~/Library/Application\ Support/com.docker.sandboxes/sandboxes/kit-host-mo
 If you think your token may have been leaked, you must also remove it from your
 Claude account settings to prevent it from being used.
 
-The entire `~/.claude` config directory is persisted on the host, so if you
-remove the sandbox and then create a new sandbox with the same name any
-compromised Claude Code config, hooks, etc, will be transferred to the new
-sandbox. To remove the persisted Claude config, remove the host directory as
-shown above.
+Unlike the official kits, this kit stores the entire `~/.claude` config
+directory on the host, so if you remove the sandbox and then create a new
+sandbox with the same name any compromised Claude Code config, hooks, etc, will
+be transferred to the new sandbox. To remove the persisted Claude config,
+remove the host directory as shown above.
